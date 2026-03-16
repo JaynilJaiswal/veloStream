@@ -1,0 +1,42 @@
+version: '3.8'
+
+services:
+  kafka:
+    image: apache/kafka:latest
+    container_name: velostream-kafka
+    ports:
+      - "9092:9092"
+    environment:
+      # Native KRaft Settings (No Zookeeper)
+      - KAFKA_NODE_ID=1
+      - KAFKA_PROCESS_ROLES=broker,controller
+      - KAFKA_LISTENERS=PLAINTEXT://0.0.0.0:9092,CONTROLLER://0.0.0.0:9093
+      - KAFKA_ADVERTISED_LISTENERS=PLAINTEXT://localhost:9092
+      - KAFKA_CONTROLLER_LISTENER_NAMES=CONTROLLER
+      - KAFKA_LISTENER_SECURITY_PROTOCOL_MAP=CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      - KAFKA_CONTROLLER_QUORUM_VOTERS=1@localhost:9093
+      # Single-node cluster overrides
+      - KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR=1
+      - KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR=1
+      - KAFKA_TRANSACTION_STATE_LOG_MIN_ISR=1
+      - KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS=0
+      - KAFKA_AUTO_CREATE_TOPICS_ENABLE=true
+    volumes:
+      - kafka_data:/var/lib/kafka/data
+
+  clickhouse:
+    image: clickhouse/clickhouse-server:24.3-alpine
+    container_name: velostream-clickhouse
+    ports:
+      - "8123:8123" 
+      - "9090:9000" 
+    environment:
+      - CLICKHOUSE_DB=velostream
+      - CLICKHOUSE_USER=default
+      - CLICKHOUSE_PASSWORD=password123  # <-- Add a real password here
+    volumes:
+      - clickhouse_data:/var/lib/clickhouse
+
+volumes:
+  kafka_data:
+  clickhouse_data:

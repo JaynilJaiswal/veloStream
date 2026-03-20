@@ -1,22 +1,25 @@
+import os        # <-- Add this
 import sys
 import time
 import orjson
 import clickhouse_connect
 from confluent_kafka import Consumer, KafkaError, KafkaException
 
-# Configuration
-KAFKA_BROKER = 'localhost:9092'
-KAFKA_TOPIC = 'taxi-trips'
-CLICKHOUSE_HOST = 'localhost'
-CLICKHOUSE_PORT = 8123
-BATCH_SIZE = 10000
+# Configuration via Environment Variables (with local fallbacks)
+KAFKA_BROKER = os.getenv('KAFKA_BROKER', 'localhost:9092')
+KAFKA_TOPIC = os.getenv('KAFKA_TOPIC', 'taxi-trips')
+CLICKHOUSE_HOST = os.getenv('CLICKHOUSE_HOST', 'localhost')
+CLICKHOUSE_PORT = int(os.getenv('CLICKHOUSE_PORT', 8123))
+CLICKHOUSE_USER = os.getenv('CLICKHOUSE_USER', 'default')
+CLICKHOUSE_PASSWORD = os.getenv('CLICKHOUSE_PASSWORD', 'password123')
+BATCH_SIZE = int(os.getenv('BATCH_SIZE', 10000))
 
 def get_clickhouse_client():
     return clickhouse_connect.get_client(
         host=CLICKHOUSE_HOST, 
         port=CLICKHOUSE_PORT, 
-        username='default', 
-        password='password123',
+        username=CLICKHOUSE_USER, 
+        password=CLICKHOUSE_PASSWORD,
         database='velostream'
     )
 

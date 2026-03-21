@@ -7,15 +7,21 @@ services:
     ports:
       - "9092:9092"
     environment:
-      # Native KRaft Settings (No Zookeeper)
       - KAFKA_NODE_ID=1
       - KAFKA_PROCESS_ROLES=broker,controller
-      - KAFKA_LISTENERS=PLAINTEXT://0.0.0.0:9092,CONTROLLER://0.0.0.0:9093
-      - KAFKA_ADVERTISED_LISTENERS=PLAINTEXT://localhost:9092
+      
+      # --- THE FIX: Dual Listener Setup ---
+      # 1. Define the listeners (9092 for Host, 29092 for Docker, 9093 for KRaft Controller)
+      - KAFKA_LISTENERS=EXTERNAL://0.0.0.0:9092,INTERNAL://0.0.0.0:29092,CONTROLLER://0.0.0.0:9093
+      # 2. Advertise localhost to the Host, and velostream-kafka to the Docker network
+      - KAFKA_ADVERTISED_LISTENERS=EXTERNAL://localhost:9092,INTERNAL://velostream-kafka:29092
+      # 3. Map our custom names to PLAINTEXT protocols
+      - KAFKA_LISTENER_SECURITY_PROTOCOL_MAP=CONTROLLER:PLAINTEXT,EXTERNAL:PLAINTEXT,INTERNAL:PLAINTEXT
+      - KAFKA_INTER_BROKER_LISTENER_NAME=INTERNAL
+      # ------------------------------------
+      
       - KAFKA_CONTROLLER_LISTENER_NAMES=CONTROLLER
-      - KAFKA_LISTENER_SECURITY_PROTOCOL_MAP=CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
       - KAFKA_CONTROLLER_QUORUM_VOTERS=1@localhost:9093
-      # Single-node cluster overrides
       - KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR=1
       - KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR=1
       - KAFKA_TRANSACTION_STATE_LOG_MIN_ISR=1
@@ -36,7 +42,41 @@ services:
       - CLICKHOUSE_PASSWORD=password123  # <-- Add a real password here
     volumes:
       - clickhouse_data:/var/lib/clickhouse
+  
+  kafka-exporter:
+    image: danielqsj/kafka-exporter:latest
+    command: ["--kafka.server=velostream-kafka:29092"]
+    ports:
+      - "9308:9308"
+    depends_on:
+      - kafka
+    restart: always  # <-- The magic bullet for the race condition
 
+  prometheus:
+    image: prom/prometheus:latest
+    volumes:
+      - ./observability/prometheus.yml:/etc/prometheus/prometheus.yml
+    ports:
+      - "9091:9090" # The standard Prometheus UI port
+    depends_on:
+      - kafka-exporter
+
+  grafana:
+    image: grafana/grafana:latest
+    ports:
+      - "3000:3000"
+    environment:
+      - GF_SECURITY_ADMIN_USER=admin
+      - GF_SECURITY_ADMIN_PASSWORD=password123
+    depends_on:
+      - prometheus
+    volumes:
+      # Inject the automated data source
+      - ./observability/grafana/provisioning/datasources:/etc/grafana/provisioning/datasources
+      # Inject the automated dashboard layout
+      - ./observability/grafana/provisioning/dashboards:/etc/grafana/provisioning/dashboards
+      # 3. Inject the actual JSON layout files!
+      - ./observability/grafana/dashboards:/etc/grafana/dashboards
 volumes:
   kafka_data:
   clickhouse_data:
